@@ -84,7 +84,8 @@ public sealed record BudgetPeriodResponse(
     decimal MonthlyAmount,
     BudgetStatus Status,
     int GeneratedIncomeCount,
-    IReadOnlyList<BudgetAllocationResponse> Allocations);
+    IReadOnlyList<BudgetAllocationResponse> Allocations,
+    bool IsPrimary = false);
 
 public sealed record IncomeResponse(
     Guid Id,
@@ -104,7 +105,8 @@ public sealed record CreateExpenseRequest(
     [MaxLength(250)] string? MerchantName,
     [MaxLength(32)] string? MerchantTaxNumber,
     ExpenseOrigin Origin = ExpenseOrigin.Manual,
-    IReadOnlyList<CreateExpenseLineRequest>? Lines = null);
+    IReadOnlyList<CreateExpenseLineRequest>? Lines = null,
+    Guid? BudgetPeriodId = null);
 
 public sealed record CreateExpenseLineRequest(
     Guid? CategoryId,
@@ -153,7 +155,8 @@ public sealed record ExpenseResponse(
     string? MerchantTaxNumber,
     ExpenseOrigin Origin,
     FinancialRecordStatus Status,
-    IReadOnlyList<ExpenseLineResponse> Lines);
+    IReadOnlyList<ExpenseLineResponse> Lines,
+    Guid? BudgetPeriodId = null);
 
 public sealed record FrequentExpenseSuggestionResponse(
     string Description,

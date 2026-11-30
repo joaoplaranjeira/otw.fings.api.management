@@ -140,6 +140,9 @@ namespace otw.fings.api.management.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<Guid?>("BudgetPeriodId")
+                        .HasColumnType("char(36)");
+
                     b.Property<Guid>("CategoryId")
                         .HasColumnType("char(36)");
 
@@ -184,6 +187,8 @@ namespace otw.fings.api.management.Migrations
                         .HasColumnType("datetime");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BudgetPeriodId");
 
                     b.HasIndex("CategoryId");
 
@@ -274,6 +279,9 @@ namespace otw.fings.api.management.Migrations
                     b.Property<long?>("PersonalOwnerUserId")
                         .HasColumnType("bigint");
 
+                    b.Property<Guid?>("PrimaryBudgetId")
+                        .HasColumnType("char(36)");
+
                     b.Property<string>("TimeZone")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -289,6 +297,8 @@ namespace otw.fings.api.management.Migrations
 
                     b.HasIndex("PersonalOwnerUserId")
                         .IsUnique();
+
+                    b.HasIndex("PrimaryBudgetId");
 
                     b.ToTable("Households", t =>
                         {
@@ -447,6 +457,114 @@ namespace otw.fings.api.management.Migrations
                         .IsUnique();
 
                     b.ToTable("Incomes");
+                });
+
+            modelBuilder.Entity("otw.fings.api.management.Domain.Entities.Loan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<decimal>("AnnualInterestRate")
+                        .HasPrecision(8, 4)
+                        .HasColumnType("decimal(8,4)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("HouseholdId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Lender")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<decimal>("OriginalPrincipal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("PaymentRevision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("RecurringExpenseId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TermMonths")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecurringExpenseId")
+                        .IsUnique();
+
+                    b.HasIndex("HouseholdId", "Status");
+
+                    b.ToTable("Loans");
+                });
+
+            modelBuilder.Entity("otw.fings.api.management.Domain.Entities.LoanPayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<DateTime>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<Guid?>("ExpenseId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<decimal>("InterestAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid>("LoanId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<decimal>("PrincipalAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpenseId")
+                        .IsUnique();
+
+                    b.HasIndex("LoanId", "Date");
+
+                    b.ToTable("LoanPayments");
                 });
 
             modelBuilder.Entity("otw.fings.api.management.Domain.Entities.Notification", b =>
@@ -1210,6 +1328,80 @@ namespace otw.fings.api.management.Migrations
                     b.ToTable("RecurringExpenses");
                 });
 
+            modelBuilder.Entity("otw.fings.api.management.Domain.Entities.SavingsAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<Guid>("HouseholdId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Institution")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HouseholdId", "IsActive");
+
+                    b.ToTable("SavingsAccounts");
+                });
+
+            modelBuilder.Entity("otw.fings.api.management.Domain.Entities.SavingsTransaction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<DateTime>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<Guid>("SavingsAccountId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SavingsAccountId", "Date");
+
+                    b.ToTable("SavingsTransactions");
+                });
+
             modelBuilder.Entity("otw.fings.api.management.Domain.Entities.ShoppingList", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1556,6 +1748,11 @@ namespace otw.fings.api.management.Migrations
 
             modelBuilder.Entity("otw.fings.api.management.Domain.Entities.Expense", b =>
                 {
+                    b.HasOne("otw.fings.api.management.Domain.Entities.BudgetPeriod", null)
+                        .WithMany()
+                        .HasForeignKey("BudgetPeriodId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("otw.fings.api.management.Domain.Entities.Category", "Category")
                         .WithMany()
                         .HasForeignKey("CategoryId")
@@ -1625,6 +1822,11 @@ namespace otw.fings.api.management.Migrations
                         .HasForeignKey("PersonalOwnerUserId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("otw.fings.api.management.Domain.Entities.BudgetPeriod", null)
+                        .WithMany()
+                        .HasForeignKey("PrimaryBudgetId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("PersonalOwnerUser");
                 });
 
@@ -1684,6 +1886,42 @@ namespace otw.fings.api.management.Migrations
                     b.Navigation("BudgetPeriod");
 
                     b.Navigation("Household");
+                });
+
+            modelBuilder.Entity("otw.fings.api.management.Domain.Entities.Loan", b =>
+                {
+                    b.HasOne("otw.fings.api.management.Domain.Entities.Household", "Household")
+                        .WithMany()
+                        .HasForeignKey("HouseholdId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("otw.fings.api.management.Domain.Entities.RecurringExpense", "RecurringExpense")
+                        .WithOne("Loan")
+                        .HasForeignKey("otw.fings.api.management.Domain.Entities.Loan", "RecurringExpenseId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Household");
+
+                    b.Navigation("RecurringExpense");
+                });
+
+            modelBuilder.Entity("otw.fings.api.management.Domain.Entities.LoanPayment", b =>
+                {
+                    b.HasOne("otw.fings.api.management.Domain.Entities.Expense", "Expense")
+                        .WithOne("LoanPayment")
+                        .HasForeignKey("otw.fings.api.management.Domain.Entities.LoanPayment", "ExpenseId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("otw.fings.api.management.Domain.Entities.Loan", "Loan")
+                        .WithMany("Payments")
+                        .HasForeignKey("LoanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Expense");
+
+                    b.Navigation("Loan");
                 });
 
             modelBuilder.Entity("otw.fings.api.management.Domain.Entities.NotificationDelivery", b =>
@@ -1774,6 +2012,28 @@ namespace otw.fings.api.management.Migrations
                     b.Navigation("Household");
 
                     b.Navigation("Subcategory");
+                });
+
+            modelBuilder.Entity("otw.fings.api.management.Domain.Entities.SavingsAccount", b =>
+                {
+                    b.HasOne("otw.fings.api.management.Domain.Entities.Household", "Household")
+                        .WithMany()
+                        .HasForeignKey("HouseholdId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Household");
+                });
+
+            modelBuilder.Entity("otw.fings.api.management.Domain.Entities.SavingsTransaction", b =>
+                {
+                    b.HasOne("otw.fings.api.management.Domain.Entities.SavingsAccount", "SavingsAccount")
+                        .WithMany("Transactions")
+                        .HasForeignKey("SavingsAccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SavingsAccount");
                 });
 
             modelBuilder.Entity("otw.fings.api.management.Domain.Entities.ShoppingList", b =>
@@ -1891,6 +2151,8 @@ namespace otw.fings.api.management.Migrations
             modelBuilder.Entity("otw.fings.api.management.Domain.Entities.Expense", b =>
                 {
                     b.Navigation("Lines");
+
+                    b.Navigation("LoanPayment");
                 });
 
             modelBuilder.Entity("otw.fings.api.management.Domain.Entities.Household", b =>
@@ -1898,6 +2160,11 @@ namespace otw.fings.api.management.Migrations
                     b.Navigation("Invitations");
 
                     b.Navigation("Members");
+                });
+
+            modelBuilder.Entity("otw.fings.api.management.Domain.Entities.Loan", b =>
+                {
+                    b.Navigation("Payments");
                 });
 
             modelBuilder.Entity("otw.fings.api.management.Domain.Entities.Notification", b =>
@@ -1913,6 +2180,13 @@ namespace otw.fings.api.management.Migrations
             modelBuilder.Entity("otw.fings.api.management.Domain.Entities.RecurringExpense", b =>
                 {
                     b.Navigation("Expenses");
+
+                    b.Navigation("Loan");
+                });
+
+            modelBuilder.Entity("otw.fings.api.management.Domain.Entities.SavingsAccount", b =>
+                {
+                    b.Navigation("Transactions");
                 });
 
             modelBuilder.Entity("otw.fings.api.management.Domain.Entities.ShoppingList", b =>

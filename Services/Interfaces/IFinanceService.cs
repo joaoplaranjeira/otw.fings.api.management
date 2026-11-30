@@ -20,6 +20,7 @@ public interface IFinanceService
     Task<ProductTypeResponse> UpdateProductTypeAsync(Guid householdId, Guid productTypeId, long userId, UpdateProductTypeRequest request, CancellationToken cancellationToken);
     Task<BudgetPeriodResponse> CreateBudgetAsync(Guid householdId, long userId, CreateBudgetPeriodRequest request, CancellationToken cancellationToken);
     Task<IReadOnlyList<BudgetPeriodResponse>> GetBudgetsAsync(Guid householdId, long userId, CancellationToken cancellationToken);
+    Task SetPrimaryBudgetAsync(Guid householdId, Guid budgetId, long userId, CancellationToken cancellationToken);
     Task<IReadOnlyList<IncomeResponse>> GetIncomesAsync(Guid householdId, long userId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
     Task<ExpenseResponse> CreateExpenseAsync(Guid householdId, long userId, CreateExpenseRequest request, CancellationToken cancellationToken);
     Task<ExpenseResponse> UpdateExpenseAsync(Guid householdId, Guid expenseId, long userId, UpdateExpenseRequest request, CancellationToken cancellationToken);

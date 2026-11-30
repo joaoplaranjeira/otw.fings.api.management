@@ -7,6 +7,7 @@ public sealed class Household : Entity
     public string TimeZone { get; set; } = "Europe/Lisbon";
     public HouseholdType Type { get; set; } = HouseholdType.Shared;
     public long? PersonalOwnerUserId { get; set; }
+    public Guid? PrimaryBudgetId { get; set; }
     public User? PersonalOwnerUser { get; set; }
     public ICollection<HouseholdMember> Members { get; set; } = [];
     public ICollection<HouseholdInvitation> Invitations { get; set; } = [];
@@ -97,6 +98,7 @@ public sealed class Income : Entity
 public sealed class Expense : Entity
 {
     public Guid HouseholdId { get; set; }
+    public Guid? BudgetPeriodId { get; set; }
     public long? CreatedByUserId { get; set; }
     public Guid CategoryId { get; set; }
     public Guid? SubcategoryId { get; set; }
@@ -117,6 +119,7 @@ public sealed class Expense : Entity
     public Subcategory? Subcategory { get; set; }
     public RecurringExpense? RecurringExpense { get; set; }
     public ICollection<ExpenseLine> Lines { get; set; } = [];
+    public LoanPayment? LoanPayment { get; set; }
 }
 
 public sealed class ExpenseLine : Entity
@@ -153,6 +156,59 @@ public sealed class RecurringExpense : Entity
     public Category Category { get; set; } = null!;
     public Subcategory? Subcategory { get; set; }
     public ICollection<Expense> Expenses { get; set; } = [];
+    public Loan? Loan { get; set; }
+}
+
+public sealed class SavingsAccount : Entity
+{
+    public Guid HouseholdId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string? Institution { get; set; }
+    public string? Description { get; set; }
+    public bool IsActive { get; set; } = true;
+    public Household Household { get; set; } = null!;
+    public ICollection<SavingsTransaction> Transactions { get; set; } = [];
+}
+
+public sealed class SavingsTransaction : Entity
+{
+    public Guid SavingsAccountId { get; set; }
+    public DateOnly Date { get; set; }
+    public decimal Amount { get; set; }
+    public SavingsTransactionType Type { get; set; }
+    public string? Description { get; set; }
+    public SavingsAccount SavingsAccount { get; set; } = null!;
+}
+
+public sealed class Loan : Entity
+{
+    public Guid HouseholdId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string? Lender { get; set; }
+    public decimal OriginalPrincipal { get; set; }
+    public decimal AnnualInterestRate { get; set; }
+    public int TermMonths { get; set; }
+    public DateOnly StartDate { get; set; }
+    public LoanStatus Status { get; set; } = LoanStatus.Active;
+    public int PaymentRevision { get; set; }
+    public Guid? RecurringExpenseId { get; set; }
+    public Household Household { get; set; } = null!;
+    public RecurringExpense? RecurringExpense { get; set; }
+    public ICollection<LoanPayment> Payments { get; set; } = [];
+}
+
+public sealed class LoanPayment : Entity
+{
+    public Guid LoanId { get; set; }
+    public Guid? ExpenseId { get; set; }
+    public DateOnly Date { get; set; }
+    public decimal Amount { get; set; }
+    public decimal PrincipalAmount { get; set; }
+    public decimal InterestAmount { get; set; }
+    public LoanPaymentType Type { get; set; }
+    public string? Description { get; set; }
+    public Loan Loan { get; set; } = null!;
+    public Expense? Expense { get; set; }
 }
 
 public sealed class ReceiptParseRecord : Entity

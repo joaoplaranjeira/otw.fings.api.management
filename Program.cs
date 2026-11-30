@@ -96,10 +96,12 @@ builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddScoped<IAuthRepository, AuthRepository>();
 builder.Services.AddScoped<IFinanceRepository, FinanceRepository>();
+builder.Services.AddScoped<ISavingsLoanRepository, SavingsLoanRepository>();
 builder.Services.AddScoped<IShoppingListRepository, ShoppingListRepository>();
 builder.Services.AddScoped<IHouseholdInvitationRepository, HouseholdInvitationRepository>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IFinanceService, FinanceService>();
+builder.Services.AddScoped<ISavingsLoanService, SavingsLoanService>();
 builder.Services.AddScoped<IInsightsService, InsightsService>();
 builder.Services.AddScoped<IHouseholdInvitationService, HouseholdInvitationService>();
 builder.Services.AddScoped<IReceiptParser, OpenAiReceiptParser>();

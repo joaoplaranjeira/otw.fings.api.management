@@ -297,7 +297,7 @@ Semântica:
 - qualquer dia recebido é normalizado para o primeiro dia do mês;
 - `monthlyAmount` é o valor disponível em cada mês, não o total de todo o período;
 - a soma das alocações não pode ultrapassar o valor mensal;
-- não podem existir dois orçamentos ativos com períodos sobrepostos;
+- o agregado pode ter vários orçamentos ativos com períodos iguais ou sobrepostos;
 - janeiro a junho com `monthlyAmount: 1500` cria seis receitas planeadas de 1500 EUR.
 
 Resposta `201 Created`:
@@ -322,6 +322,8 @@ Resposta `201 Created`:
 ```
 
 Listar: `GET /api/households/{householdId}/budgets`.
+
+Cada orçamento mantém o seu ID, as alocações e as respetivas receitas planeadas. Quando vários orçamentos ativos abrangem o mesmo mês, o dashboard soma os seus valores mensais e as alocações da mesma categoria. Cada despesa é contabilizada uma vez. As análises e os alertas de utilização usam o mesmo total mensal dos orçamentos ativos.
 
 Estados do orçamento: `1 = Active`, `2 = Closed`, `3 = Cancelled`.
 
@@ -764,7 +766,7 @@ Erros transversais usam `application/problem+json`:
 | `401` | Token ausente, inválido ou expirado; terminar sessão |
 | `403` | Sem acesso ao agregado ou operação de escrita não permitida |
 | `404` | Recurso não encontrado |
-| `409` | Duplicado, período sobreposto ou conflito de persistência |
+| `409` | Duplicado ou conflito de persistência |
 | `422` | Regra de negócio inválida; mostrar `detail` junto do formulário |
 | `429` | Limite de pedidos; aguardar antes de repetir |
 | `503` | Integração externa indisponível, nomeadamente parsing OpenAI |

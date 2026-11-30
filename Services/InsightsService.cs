@@ -76,7 +76,7 @@ public sealed class InsightsService(
     private static void AddBudgetPace(
         ICollection<InsightResponse> insights,
         IReadOnlyCollection<Expense> current,
-        BudgetPeriod? budget,
+        MonthlyBudgetSummary? budget,
         DateOnly month,
         DateOnly monthEnd,
         DateOnly analysisEnd,
@@ -324,7 +324,7 @@ public sealed class InsightsService(
     private static void AddRecurringCommitments(
         ICollection<InsightResponse> insights,
         IReadOnlyCollection<RecurringExpense> recurring,
-        BudgetPeriod? budget,
+        MonthlyBudgetSummary? budget,
         DateOnly month,
         DateOnly monthEnd,
         string currency)
@@ -420,7 +420,7 @@ public sealed class InsightsService(
                     var spent = Flatten(confirmed.Where(x => x.Date >= item.Month && x.Date <= end))
                         .Where(x => x.CategoryId == allocation.CategoryId)
                         .Sum(x => x.Amount);
-                    return new { allocation.CategoryId, allocation.Category.Name, Overspent = spent > allocation.MonthlyAmount };
+                    return new { allocation.CategoryId, Name = allocation.CategoryName ?? string.Empty, Overspent = spent > allocation.MonthlyAmount };
                 }))
                 .GroupBy(x => new { x.CategoryId, x.Name })
                 .Select(x => new { x.Key.CategoryId, x.Key.Name, Count = x.Count(y => y.Overspent), Evaluated = x.Count() })
@@ -538,10 +538,12 @@ public sealed class InsightsService(
                 expense.Amount)])
         .ToArray();
 
-    private static BudgetPeriod? FindBudget(IEnumerable<BudgetPeriod> budgets, DateOnly month) => budgets
-        .Where(x => x.Status != BudgetStatus.Cancelled && x.StartMonth <= month && x.EndMonth >= month)
-        .OrderByDescending(x => x.Status == BudgetStatus.Active)
-        .FirstOrDefault();
+    private static MonthlyBudgetSummary? FindBudget(IEnumerable<BudgetPeriod> budgets, DateOnly month)
+    {
+        var matching = budgets.Where(x => x.StartMonth <= month && x.EndMonth >= month).ToArray();
+        return MonthlyBudgetSummary.Combine(matching.Where(x => x.Status == BudgetStatus.Active))
+            ?? MonthlyBudgetSummary.Combine(matching.Where(x => x.Status == BudgetStatus.Closed).Take(1));
+    }
 
     private static decimal MonthlyEquivalent(RecurringExpense expense) => expense.Frequency switch
     {

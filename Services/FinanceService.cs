@@ -413,11 +413,6 @@ public sealed class FinanceService(
         {
             throw new ValidationException("O valor mensal do orçamento deve ser superior a zero.");
         }
-        if (await repository.HasOverlappingBudgetAsync(householdId, startMonth, endMonth, cancellationToken))
-        {
-            throw new ConflictException("O período indicado sobrepõe-se a um orçamento ativo.");
-        }
-
         var requestedAllocations = request.Allocations ?? [];
         if (requestedAllocations.GroupBy(x => x.CategoryId).Any(x => x.Count() > 1))
         {
@@ -462,7 +457,8 @@ public sealed class FinanceService(
 
         var categories = await repository.GetCategoriesAsync(householdId, cancellationToken);
         var categoryNames = categories.ToDictionary(x => x.Id, x => x.Name);
-        return Map(budget, incomes.Length, categoryNames);
+        var primaryId = await GetPrimaryBudgetIdAsync(householdId, await repository.GetBudgetsAsync(householdId, cancellationToken), cancellationToken);
+        return Map(budget, incomes.Length, categoryNames, budget.Id == primaryId);
     }
 
     public async Task<IReadOnlyList<BudgetPeriodResponse>> GetBudgetsAsync(
@@ -472,10 +468,32 @@ public sealed class FinanceService(
     {
         await EnsureMemberAsync(householdId, userId, false, cancellationToken);
         var budgets = await repository.GetBudgetsAsync(householdId, cancellationToken);
+        var primaryId = await GetPrimaryBudgetIdAsync(householdId, budgets, cancellationToken);
         return budgets.Select(x => Map(
             x,
             x.GeneratedIncomes.Count,
-            x.Allocations.ToDictionary(a => a.CategoryId, a => a.Category.Name))).ToArray();
+            x.Allocations.ToDictionary(a => a.CategoryId, a => a.Category.Name),
+            x.Id == primaryId)).ToArray();
+    }
+
+    public async Task SetPrimaryBudgetAsync(Guid householdId, Guid budgetId, long userId, CancellationToken cancellationToken)
+    {
+        await EnsureMemberAsync(householdId, userId, true, cancellationToken);
+        var budgets = await repository.GetBudgetsAsync(householdId, cancellationToken);
+        var budget = budgets.FirstOrDefault(x => x.Id == budgetId)
+            ?? throw new NotFoundException("Orçamento não encontrado.");
+        if (budget.Status != BudgetStatus.Active)
+            throw new ValidationException("Só um orçamento ativo pode ser definido como principal.");
+        await repository.SetPrimaryBudgetAsync(householdId, budgetId, cancellationToken);
+    }
+
+    private async Task<Guid?> GetPrimaryBudgetIdAsync(
+        Guid householdId, IReadOnlyList<BudgetPeriod> budgets, CancellationToken cancellationToken)
+    {
+        var household = await repository.GetHouseholdAsync(householdId, cancellationToken);
+        var active = budgets.Where(x => x.Status == BudgetStatus.Active);
+        return active.FirstOrDefault(x => x.Id == household?.PrimaryBudgetId)?.Id
+            ?? active.OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.Id).FirstOrDefault()?.Id;
     }
 
     public async Task<IReadOnlyList<IncomeResponse>> GetIncomesAsync(
@@ -562,9 +580,17 @@ public sealed class FinanceService(
             throw new ValidationException("A categoria é obrigatória quando a despesa não tem parcelas explícitas.");
         }
 
+        if (request.BudgetPeriodId is Guid budgetId)
+        {
+            var budgets = await repository.GetActiveBudgetsForMonthAsync(householdId, FirstOfMonth(request.Date), cancellationToken);
+            if (!budgets.Any(x => x.Id == budgetId))
+                throw new ValidationException("O orçamento selecionado não está ativo no mês da despesa ou não pertence ao agregado.");
+        }
+
         var expense = new Expense
         {
             HouseholdId = householdId,
+            BudgetPeriodId = request.BudgetPeriodId,
             CreatedByUserId = userId,
             NotificationActorUserId = userId,
             CategoryId = category.Id,
@@ -800,7 +826,8 @@ public sealed class FinanceService(
         await EnsureMemberAsync(householdId, userId, false, cancellationToken);
         month = FirstOfMonth(month);
         var lastDay = month.AddMonths(1).AddDays(-1);
-        var budget = await repository.GetBudgetForMonthAsync(householdId, month, cancellationToken);
+        var budget = MonthlyBudgetSummary.Combine(
+            await repository.GetActiveBudgetsForMonthAsync(householdId, month, cancellationToken));
         var expenses = await repository.GetExpensesAsync(householdId, month, lastDay, cancellationToken);
         var incomes = await repository.GetIncomesAsync(householdId, month, lastDay, cancellationToken);
         var confirmedExpenses = expenses.Where(x => x.Status == FinancialRecordStatus.Confirmed).Sum(x => x.Amount);
@@ -818,7 +845,7 @@ public sealed class FinanceService(
         {
             var spent = expenseGroups.GetValueOrDefault(id).Amount;
             var allocation = allocationMap.GetValueOrDefault(id);
-            var name = allocation?.Category.Name ?? expenseGroups[id].Name;
+            var name = allocation?.CategoryName ?? expenseGroups.GetValueOrDefault(id).Name ?? string.Empty;
             return new CategoryBudgetStatusResponse(id, name, allocation?.MonthlyAmount, spent, allocation is null ? null : allocation.MonthlyAmount - spent);
         }).OrderBy(x => x.CategoryName).ToArray();
 
@@ -1035,7 +1062,8 @@ public sealed class FinanceService(
         expense.MerchantName, expense.MerchantTaxNumber, expense.Origin, expense.Status,
         expense.Lines.OrderBy(x => x.Position).Select(x => new ExpenseLineResponse(
             x.Id, x.Description, x.Quantity, x.UnitPrice, x.Amount,
-            x.CategoryId, x.Category.Name, x.SubcategoryId, x.Subcategory?.Name, x.Position)).ToArray());
+            x.CategoryId, x.Category.Name, x.SubcategoryId, x.Subcategory?.Name, x.Position)).ToArray(),
+        expense.BudgetPeriodId);
 
     private static RecurringExpenseResponse Map(RecurringExpense expense) => new(
         expense.Id, expense.CategoryId, expense.SubcategoryId, expense.Description,
@@ -1136,9 +1164,10 @@ public sealed class FinanceService(
         }
     }
 
-    private static BudgetPeriodResponse Map(BudgetPeriod budget, int incomeCount, IReadOnlyDictionary<Guid, string> categoryNames) => new(
+    private static BudgetPeriodResponse Map(BudgetPeriod budget, int incomeCount, IReadOnlyDictionary<Guid, string> categoryNames, bool isPrimary) => new(
         budget.Id, budget.Name, budget.StartMonth, budget.EndMonth, budget.MonthlyAmount, budget.Status, incomeCount,
-        budget.Allocations.Select(x => new BudgetAllocationResponse(x.CategoryId, categoryNames[x.CategoryId], x.MonthlyAmount)).ToArray());
+        budget.Allocations.Select(x => new BudgetAllocationResponse(x.CategoryId, categoryNames[x.CategoryId], x.MonthlyAmount)).ToArray(),
+        isPrimary);
 
     private static DateOnly FirstOfMonth(DateOnly value) => new(value.Year, value.Month, 1);
 

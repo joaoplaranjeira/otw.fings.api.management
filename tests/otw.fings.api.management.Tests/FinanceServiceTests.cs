@@ -361,20 +361,35 @@ public sealed class FinanceServiceTests
     }
 
     [Fact]
-    public async Task CreateBudget_RejectsOverlappingActivePeriod()
+    public async Task CreateBudget_CombinesOverlappingPeriodsInDashboardAndNotifications()
     {
         await using var db = CreateDbContext();
-        var (household, _) = await SeedAsync(db);
+        var (household, category) = await SeedAsync(db);
         var service = new FinanceService(new FinanceRepository(db));
-        await service.CreateBudgetAsync(
+        var first = await service.CreateBudgetAsync(
             household.Id, 1,
-            new("Primeiro semestre", new(2027, 1, 1), new(2027, 6, 1), 1500m, null),
+            new("Primeiro semestre", new(2027, 1, 1), new(2027, 6, 1), 1500m, [new(category.Id, 500m)]),
             CancellationToken.None);
 
-        await Assert.ThrowsAsync<ConflictException>(() => service.CreateBudgetAsync(
+        var second = await service.CreateBudgetAsync(
             household.Id, 1,
-            new("Sobreposto", new(2027, 6, 1), new(2027, 12, 1), 1600m, null),
-            CancellationToken.None));
+            new("Sobreposto", new(2027, 6, 1), new(2027, 12, 1), 1600m, [new(category.Id, 300m)]),
+            CancellationToken.None);
+        await service.CreateExpenseAsync(household.Id, 1,
+            new(category.Id, null, new(2027, 6, 2), 200m, "Compra", null, null), default);
+
+        var dashboard = await service.GetDashboardAsync(household.Id, 1, new(2027, 6, 1), default);
+        Assert.Equal(3100m, dashboard.Budget);
+        Assert.Equal(3100m, dashboard.PlannedIncome);
+        Assert.Equal(2900m, dashboard.Available);
+        var allocation = Assert.Single(dashboard.Categories);
+        Assert.Equal(800m, allocation.Budget);
+        Assert.Equal(600m, allocation.Available);
+        Assert.Equal(2, await db.NotificationEventOutbox.CountAsync(x => x.EventType == "Budget.UsageChanged"));
+        Assert.Equal(new[] { first.Id, second.Id }.Order(),
+            (await service.GetIncomesAsync(household.Id, 1, new(2027, 6, 1), new(2027, 6, 30), default))
+                .Select(x => x.BudgetPeriodId!.Value).Order());
+        Assert.Equal(1500m, (await service.GetDashboardAsync(household.Id, 1, new(2027, 5, 1), default)).Budget);
     }
 
     [Fact]

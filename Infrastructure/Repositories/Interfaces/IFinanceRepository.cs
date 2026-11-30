@@ -29,10 +29,10 @@ public interface IFinanceRepository
     Task<ProductType?> GetProductTypeAsync(Guid householdId, Guid productTypeId, bool activeOnly, CancellationToken cancellationToken);
     Task<bool> HasProductTypeNameAsync(Guid householdId, string normalizedName, Guid? exceptProductTypeId, CancellationToken cancellationToken);
     Task AddProductTypeAsync(ProductType productType, CancellationToken cancellationToken);
-    Task<bool> HasOverlappingBudgetAsync(Guid householdId, DateOnly startMonth, DateOnly endMonth, CancellationToken cancellationToken);
     Task AddBudgetAsync(BudgetPeriod budget, IReadOnlyList<Income> incomes, CancellationToken cancellationToken);
     Task<IReadOnlyList<BudgetPeriod>> GetBudgetsAsync(Guid householdId, CancellationToken cancellationToken);
-    Task<BudgetPeriod?> GetBudgetForMonthAsync(Guid householdId, DateOnly month, CancellationToken cancellationToken);
+    Task SetPrimaryBudgetAsync(Guid householdId, Guid budgetId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<BudgetPeriod>> GetActiveBudgetsForMonthAsync(Guid householdId, DateOnly month, CancellationToken cancellationToken);
     Task<IReadOnlyList<Income>> GetIncomesAsync(Guid householdId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
     Task AddExpenseAsync(Expense expense, CancellationToken cancellationToken);
     Task<Expense?> GetExpenseAsync(Guid householdId, Guid expenseId, CancellationToken cancellationToken);

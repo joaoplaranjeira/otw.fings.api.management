@@ -53,6 +53,14 @@ public sealed class RecurringExpenseMaterializer(IFinanceRepository repository) 
                     Amount = rule.Amount,
                     Position = 1
                 });
+                if (rule.Loan is { Status: LoanStatus.Active } loan && expense.Date >= loan.StartDate
+                    && LoanCalculator.OutstandingPrincipal(loan) > 0)
+                {
+                    var payment = LoanCalculator.CreateRecurringPayment(loan, expense);
+                    payment.Expense = expense;
+                    expense.LoanPayment = payment;
+                    LoanCalculator.RecordPayment(loan, payment);
+                }
                 expenses.Add(expense);
                 rule.NextOccurrenceDate = Next(rule.NextOccurrenceDate, rule.Frequency);
             }
@@ -67,6 +75,10 @@ public sealed class RecurringExpenseMaterializer(IFinanceRepository repository) 
         {
             await repository.MaterializeRecurringExpensesAsync(expenses, cancellationToken);
             return expenses.Count;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new ConflictException("O empréstimo foi alterado durante a materialização. Tente novamente.");
         }
         catch (DbUpdateException)
         {

@@ -29,6 +29,10 @@ public sealed class FingsDbContext(DbContextOptions<FingsDbContext> options) : D
     public DbSet<Expense> Expenses => Set<Expense>();
     public DbSet<ExpenseLine> ExpenseLines => Set<ExpenseLine>();
     public DbSet<RecurringExpense> RecurringExpenses => Set<RecurringExpense>();
+    public DbSet<SavingsAccount> SavingsAccounts => Set<SavingsAccount>();
+    public DbSet<SavingsTransaction> SavingsTransactions => Set<SavingsTransaction>();
+    public DbSet<Loan> Loans => Set<Loan>();
+    public DbSet<LoanPayment> LoanPayments => Set<LoanPayment>();
     public DbSet<ReceiptParseRecord> ReceiptParseRecords => Set<ReceiptParseRecord>();
     public DbSet<ShoppingList> ShoppingLists => Set<ShoppingList>();
     public DbSet<ShoppingListItem> ShoppingListItems => Set<ShoppingListItem>();
@@ -154,6 +158,9 @@ public sealed class FingsDbContext(DbContextOptions<FingsDbContext> options) : D
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
+        modelBuilder.Entity<Household>().HasOne<BudgetPeriod>().WithMany()
+            .HasForeignKey(x => x.PrimaryBudgetId).OnDelete(DeleteBehavior.SetNull);
+
         modelBuilder.Entity<BudgetCategoryAllocation>(entity =>
         {
             entity.Property(x => x.MonthlyAmount).HasPrecision(18, 2);
@@ -176,6 +183,8 @@ public sealed class FingsDbContext(DbContextOptions<FingsDbContext> options) : D
 
         modelBuilder.Entity<Expense>(entity =>
         {
+            entity.HasOne<BudgetPeriod>().WithMany().HasForeignKey(x => x.BudgetPeriodId)
+                .OnDelete(DeleteBehavior.SetNull);
             entity.Property(x => x.Date).HasConversion(DateOnlyConverter).HasColumnType("date");
             entity.Property(x => x.Amount).HasPrecision(18, 2);
             entity.Property(x => x.Description).HasMaxLength(500);
@@ -225,6 +234,57 @@ public sealed class FingsDbContext(DbContextOptions<FingsDbContext> options) : D
                 .OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.Subcategory).WithMany().HasForeignKey(x => x.SubcategoryId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SavingsAccount>(entity =>
+        {
+            entity.Property(x => x.Name).HasMaxLength(200);
+            entity.Property(x => x.Institution).HasMaxLength(200);
+            entity.Property(x => x.Description).HasMaxLength(500);
+            entity.HasIndex(x => new { x.HouseholdId, x.IsActive });
+            entity.HasOne(x => x.Household).WithMany().HasForeignKey(x => x.HouseholdId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SavingsTransaction>(entity =>
+        {
+            entity.Property(x => x.Date).HasConversion(DateOnlyConverter).HasColumnType("date");
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+            entity.Property(x => x.Description).HasMaxLength(500);
+            entity.HasIndex(x => new { x.SavingsAccountId, x.Date });
+            entity.HasOne(x => x.SavingsAccount).WithMany(x => x.Transactions)
+                .HasForeignKey(x => x.SavingsAccountId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Loan>(entity =>
+        {
+            entity.Property(x => x.Name).HasMaxLength(200);
+            entity.Property(x => x.Lender).HasMaxLength(200);
+            entity.Property(x => x.OriginalPrincipal).HasPrecision(18, 2);
+            entity.Property(x => x.AnnualInterestRate).HasPrecision(8, 4);
+            entity.Property(x => x.PaymentRevision).IsConcurrencyToken();
+            entity.Property(x => x.StartDate).HasConversion(DateOnlyConverter).HasColumnType("date");
+            entity.HasIndex(x => new { x.HouseholdId, x.Status });
+            entity.HasIndex(x => x.RecurringExpenseId).IsUnique();
+            entity.HasOne(x => x.Household).WithMany().HasForeignKey(x => x.HouseholdId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.RecurringExpense).WithOne(x => x.Loan)
+                .HasForeignKey<Loan>(x => x.RecurringExpenseId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<LoanPayment>(entity =>
+        {
+            entity.Property(x => x.Date).HasConversion(DateOnlyConverter).HasColumnType("date");
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+            entity.Property(x => x.PrincipalAmount).HasPrecision(18, 2);
+            entity.Property(x => x.InterestAmount).HasPrecision(18, 2);
+            entity.Property(x => x.Description).HasMaxLength(500);
+            entity.HasIndex(x => new { x.LoanId, x.Date });
+            entity.HasIndex(x => x.ExpenseId).IsUnique();
+            entity.HasOne(x => x.Loan).WithMany(x => x.Payments)
+                .HasForeignKey(x => x.LoanId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.Expense).WithOne(x => x.LoanPayment)
+                .HasForeignKey<LoanPayment>(x => x.ExpenseId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<ReceiptParseRecord>(entity =>
@@ -548,9 +608,11 @@ public sealed class FingsDbContext(DbContextOptions<FingsDbContext> options) : D
         {
             var monthStart = new DateOnly(item.Month.Year, item.Month.Month, 1);
             var monthEnd = monthStart.AddMonths(1).AddDays(-1);
-            var budget = await BudgetPeriods.AsNoTracking().Include(x => x.Allocations).SingleOrDefaultAsync(x =>
-                x.HouseholdId == item.HouseholdId && x.Status == BudgetStatus.Active &&
-                x.StartMonth <= monthStart && x.EndMonth >= monthStart, cancellationToken);
+            var periods = await BudgetPeriods.AsNoTracking().Include(x => x.Allocations)
+                .Where(x => x.HouseholdId == item.HouseholdId && x.Status == BudgetStatus.Active &&
+                    x.StartMonth <= monthStart && x.EndMonth >= monthStart)
+                .ToListAsync(cancellationToken);
+            var budget = MonthlyBudgetSummary.Combine(periods);
             if (budget is null || budget.MonthlyAmount <= 0) continue;
 
             var persistedSpent = await Expenses.AsNoTracking().Where(x =>
@@ -562,14 +624,14 @@ public sealed class FingsDbContext(DbContextOptions<FingsDbContext> options) : D
             var current = persistedSpent - oldContribution + newContribution;
             if (previous == current) continue;
 
-            var key = $"budget-usage:{budget.Id}:{monthStart:yyyy-MM}:{Guid.NewGuid():N}";
+            var key = $"budget-usage:{budget.BudgetId}:{monthStart:yyyy-MM}:{Guid.NewGuid():N}";
             if (!existingKeys.Add(key)) continue;
             NotificationEventOutbox.Add(CreateOutbox(
                 "Budget.UsageChanged", item.HouseholdId, mutations.LastOrDefault()?.ActorUserId,
-                budget.Id, "Budget", key, now,
+                budget.BudgetId, "Budget", key, now,
                 new
                 {
-                    budgetId = budget.Id,
+                    budgetId = budget.BudgetId,
                     period = monthStart.ToString("yyyy-MM"),
                     categoryId = (Guid?)null,
                     budgetAmount = budget.MonthlyAmount,
@@ -593,14 +655,14 @@ public sealed class FingsDbContext(DbContextOptions<FingsDbContext> options) : D
                 var previousCategory = persistedCategorySpent;
                 var currentCategory = persistedCategorySpent - oldCategoryContribution + newCategoryContribution;
                 if (previousCategory == currentCategory) continue;
-                var categoryKey = $"budget-usage:{budget.Id}:{monthStart:yyyy-MM}:category:{categoryId}:{Guid.NewGuid():N}";
+                var categoryKey = $"budget-usage:{budget.BudgetId}:{monthStart:yyyy-MM}:category:{categoryId}:{Guid.NewGuid():N}";
                 if (!existingKeys.Add(categoryKey)) continue;
                 NotificationEventOutbox.Add(CreateOutbox(
                     "Budget.UsageChanged", item.HouseholdId, mutations.LastOrDefault()?.ActorUserId,
-                    budget.Id, "Budget", categoryKey, now,
+                    budget.BudgetId, "Budget", categoryKey, now,
                     new
                     {
-                        budgetId = budget.Id,
+                        budgetId = budget.BudgetId,
                         period = monthStart.ToString("yyyy-MM"),
                         categoryId,
                         budgetAmount = allocation.MonthlyAmount,

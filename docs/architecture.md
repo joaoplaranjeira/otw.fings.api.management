@@ -17,7 +17,7 @@ HTTP → Controller → Service → Repository → FingsDbContext → MySQL
 
 ## Orçamento e receitas
 
-Um `BudgetPeriod` define um valor mensal constante entre `StartMonth` e `EndMonth`, inclusive. Os meses são normalizados para o primeiro dia. Não são permitidos períodos ativos sobrepostos.
+Um `BudgetPeriod` define um valor mensal constante entre `StartMonth` e `EndMonth`, inclusive. Os meses são normalizados para o primeiro dia. Períodos ativos podem sobrepor-se. O resumo mensal agrega os montantes e as alocações por categoria de todos os períodos ativos nesse mês.
 
 A criação é transacional e insere uma `Income` planeada por mês. A relação `BudgetPeriodId + Date` é única. As alocações por categoria são mensais e a soma não pode ultrapassar `MonthlyAmount`.
 

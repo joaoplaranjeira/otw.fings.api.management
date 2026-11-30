@@ -79,6 +79,29 @@ public enum RecurrenceFrequency
     Annual = 4
 }
 
+public enum SavingsTransactionType
+{
+    InitialDeposit = 1,
+    Deposit = 2,
+    Interest = 3,
+    Withdrawal = 4,
+    Fee = 5
+}
+
+public enum LoanStatus
+{
+    Active = 1,
+    Paid = 2,
+    Cancelled = 3
+}
+
+public enum LoanPaymentType
+{
+    RegularPayment = 1,
+    ExtraAmortization = 2,
+    Adjustment = 3
+}
+
 public enum ReceiptParseValidationStatus
 {
     Pending = 1,

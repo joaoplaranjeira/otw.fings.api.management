@@ -170,17 +170,6 @@ public sealed class FinanceRepository(FingsDbContext dbContext) : IFinanceReposi
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
-    public Task<bool> HasOverlappingBudgetAsync(
-        Guid householdId,
-        DateOnly startMonth,
-        DateOnly endMonth,
-        CancellationToken cancellationToken) =>
-        dbContext.BudgetPeriods.AnyAsync(
-            x => x.HouseholdId == householdId &&
-                 x.Status == BudgetStatus.Active &&
-                 x.StartMonth <= endMonth && x.EndMonth >= startMonth,
-            cancellationToken);
-
     public async Task AddBudgetAsync(BudgetPeriod budget, IReadOnlyList<Income> incomes, CancellationToken cancellationToken)
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
@@ -188,6 +177,13 @@ public sealed class FinanceRepository(FingsDbContext dbContext) : IFinanceReposi
         dbContext.Incomes.AddRange(incomes);
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task SetPrimaryBudgetAsync(Guid householdId, Guid budgetId, CancellationToken cancellationToken)
+    {
+        var household = await dbContext.Households.SingleAsync(x => x.Id == householdId, cancellationToken);
+        household.PrimaryBudgetId = budgetId;
+        await dbContext.SaveChangesAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<BudgetPeriod>> GetBudgetsAsync(Guid householdId, CancellationToken cancellationToken) =>
@@ -198,11 +194,11 @@ public sealed class FinanceRepository(FingsDbContext dbContext) : IFinanceReposi
             .OrderByDescending(x => x.StartMonth)
             .ToListAsync(cancellationToken);
 
-    public Task<BudgetPeriod?> GetBudgetForMonthAsync(Guid householdId, DateOnly month, CancellationToken cancellationToken) =>
-        dbContext.BudgetPeriods.AsNoTracking()
+    public async Task<IReadOnlyList<BudgetPeriod>> GetActiveBudgetsForMonthAsync(Guid householdId, DateOnly month, CancellationToken cancellationToken) =>
+        await dbContext.BudgetPeriods.AsNoTracking()
             .Include(x => x.Allocations).ThenInclude(x => x.Category)
             .Where(x => x.HouseholdId == householdId && x.Status == BudgetStatus.Active && x.StartMonth <= month && x.EndMonth >= month)
-            .SingleOrDefaultAsync(cancellationToken);
+            .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<Income>> GetIncomesAsync(Guid householdId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
         await dbContext.Incomes.AsNoTracking()
@@ -287,7 +283,9 @@ public sealed class FinanceRepository(FingsDbContext dbContext) : IFinanceReposi
     }
 
     public Task<RecurringExpense?> GetRecurringExpenseAsync(Guid householdId, Guid recurringExpenseId, CancellationToken cancellationToken) =>
-        dbContext.RecurringExpenses.SingleOrDefaultAsync(
+        dbContext.RecurringExpenses
+            .Include(x => x.Loan).ThenInclude(x => x!.Payments)
+            .SingleOrDefaultAsync(
             x => x.HouseholdId == householdId && x.Id == recurringExpenseId,
             cancellationToken);
 
@@ -302,6 +300,7 @@ public sealed class FinanceRepository(FingsDbContext dbContext) : IFinanceReposi
 
     public async Task<IReadOnlyList<RecurringExpense>> GetDueRecurringExpensesAsync(DateOnly through, CancellationToken cancellationToken) =>
         await dbContext.RecurringExpenses
+            .Include(x => x.Loan).ThenInclude(x => x!.Payments)
             .Where(x => x.IsActive && x.NextOccurrenceDate <= through && (!x.EndDate.HasValue || x.NextOccurrenceDate <= x.EndDate))
             .ToListAsync(cancellationToken);
 

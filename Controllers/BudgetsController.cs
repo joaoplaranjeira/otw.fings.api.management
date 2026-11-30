@@ -32,6 +32,13 @@ public sealed class BudgetsController(IFinanceService service, ICurrentUserConte
         CancellationToken cancellationToken) =>
         Ok(await service.GetIncomesAsync(householdId, currentUser.UserId, from, to, cancellationToken));
 
+    [HttpPut("budgets/{budgetId:guid}/primary")]
+    public async Task<IActionResult> SetPrimaryBudget(Guid householdId, Guid budgetId, CancellationToken cancellationToken)
+    {
+        await service.SetPrimaryBudgetAsync(householdId, budgetId, currentUser.UserId, cancellationToken);
+        return NoContent();
+    }
+
     [HttpGet("dashboard/{year:int}/{month:int}")]
     public async Task<ActionResult<BudgetDashboardResponse>> GetDashboard(
         Guid householdId,

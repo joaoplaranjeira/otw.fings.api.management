@@ -60,7 +60,7 @@ O seletor entre o contexto pessoal e os agregados partilhados está documentado 
 
 ## Semântica do orçamento
 
-`StartMonth` e `EndMonth` são inclusivos e normalizados para o primeiro dia do mês. Um orçamento de janeiro a junho com `MonthlyAmount = 1500` cria seis receitas planeadas de 1500 EUR. Períodos de orçamento ativos não podem sobrepor-se no mesmo agregado.
+`StartMonth` e `EndMonth` são inclusivos e normalizados para o primeiro dia do mês. Um orçamento de janeiro a junho com `MonthlyAmount = 1500` cria seis receitas planeadas de 1500 EUR. Um agregado pode ter orçamentos ativos com períodos sobrepostos. O dashboard soma os valores e as alocações por categoria dos orçamentos ativos no mês.
 
 O valor disponível mensal é o orçamento aplicável menos as despesas confirmadas desse mês. Receitas criadas pelo orçamento são identificadas como `Planned` e `Budget`, pelo que continuam distinguíveis de receitas efetivamente recebidas.
 # otw.fings.api.management
