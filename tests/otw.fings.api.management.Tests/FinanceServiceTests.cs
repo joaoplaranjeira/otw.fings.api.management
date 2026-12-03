@@ -636,6 +636,35 @@ public sealed class FinanceServiceTests
     }
 
     [Fact]
+    public async Task UpdateExpense_CanChangeAndClearBudgetWithoutAffectingLegacyEdits()
+    {
+        await using var db = CreateDbContext();
+        var (household, category) = await SeedAsync(db);
+        var service = new FinanceService(new FinanceRepository(db));
+        var date = new DateOnly(2027, 1, 5);
+        var first = await service.CreateBudgetAsync(household.Id, 1, new("Primeiro", date, date, 100m, null), default);
+        var second = await service.CreateBudgetAsync(household.Id, 1, new("Segundo", date, date, 100m, null), default);
+        var expense = await service.CreateExpenseAsync(household.Id, 1,
+            new(category.Id, null, date, 20m, "Compra", null, null, BudgetPeriodId: first.Id), default);
+
+        var request = new UpdateExpenseRequest(category.Id, null, date, 20m, "Compra corrigida", null, null);
+        var jsonOptions = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+        var body = System.Text.Json.JsonSerializer.SerializeToNode(request, jsonOptions)!.AsObject();
+        body.Remove("budgetPeriodId");
+        UpdateExpenseRequest ReadRequest() =>
+            System.Text.Json.JsonSerializer.Deserialize<UpdateExpenseRequest>(body, jsonOptions)!;
+
+        Assert.Equal(first.Id, (await service.UpdateExpenseAsync(household.Id, expense.Id, 1, ReadRequest(), default)).BudgetPeriodId);
+        await Assert.ThrowsAsync<ValidationException>(() => service.UpdateExpenseAsync(household.Id, expense.Id, 1,
+            request with { Date = date.AddMonths(1), BudgetPeriodId = second.Id }, default));
+        body["budgetPeriodId"] = System.Text.Json.Nodes.JsonValue.Create(second.Id);
+        Assert.Equal(second.Id, (await service.UpdateExpenseAsync(household.Id, expense.Id, 1, ReadRequest(), default)).BudgetPeriodId);
+        body["budgetPeriodId"] = null;
+        Assert.Null((await service.UpdateExpenseAsync(household.Id, expense.Id, 1, ReadRequest(), default)).BudgetPeriodId);
+        Assert.Null((await db.Expenses.AsNoTracking().SingleAsync()).BudgetPeriodId);
+    }
+
+    [Fact]
     public async Task UpdateExpense_WithMultipleLines_ReplacesLinesAndTotalAtomically()
     {
         await using var db = CreateDbContext();

@@ -124,7 +124,21 @@ public sealed record UpdateExpenseRequest(
     [Required, MaxLength(500)] string Description,
     [MaxLength(250)] string? MerchantName,
     [MaxLength(32)] string? MerchantTaxNumber,
-    IReadOnlyList<CreateExpenseLineRequest>? Lines = null);
+    IReadOnlyList<CreateExpenseLineRequest>? Lines = null)
+{
+    private readonly Guid? budgetPeriodId;
+    internal bool HasBudgetPeriodId { get; private init; }
+
+    public Guid? BudgetPeriodId
+    {
+        get => budgetPeriodId;
+        init
+        {
+            budgetPeriodId = value;
+            HasBudgetPeriodId = true;
+        }
+    }
+}
 
 public sealed record ReplaceExpenseLinesRequest(
     [Required, MinLength(1)] IReadOnlyList<CreateExpenseLineRequest> Lines);

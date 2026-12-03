@@ -596,12 +596,7 @@ public sealed class FinanceService(
             throw new ValidationException("A categoria é obrigatória quando a despesa não tem parcelas explícitas.");
         }
 
-        if (request.BudgetPeriodId is Guid budgetId)
-        {
-            var budgets = await repository.GetActiveBudgetsForMonthAsync(householdId, FirstOfMonth(request.Date), cancellationToken);
-            if (!budgets.Any(x => x.Id == budgetId))
-                throw new ValidationException("O orçamento selecionado não está ativo no mês da despesa ou não pertence ao agregado.");
-        }
+        await ValidateExpenseBudgetAsync(householdId, request.BudgetPeriodId, request.Date, cancellationToken);
 
         var expense = new Expense
         {
@@ -668,6 +663,10 @@ public sealed class FinanceService(
 
         var expense = await repository.GetExpenseAsync(householdId, expenseId, cancellationToken)
             ?? throw new NotFoundException("Despesa não encontrada.");
+        if (request.HasBudgetPeriodId)
+        {
+            await ValidateExpenseBudgetAsync(householdId, request.BudgetPeriodId, request.Date, cancellationToken);
+        }
         expense.NotificationActorUserId = userId;
         var hasAutomaticLine = HasAutomaticLine(expense);
         List<(CreateExpenseLineRequest Request, Category Category, Subcategory? Subcategory)>? resolvedLines = null;
@@ -730,8 +729,22 @@ public sealed class FinanceService(
             throw new ValidationException("Para alterar o total de uma despesa com parcelas próprias, envie também a nova lista de parcelas.");
         }
 
+        if (request.HasBudgetPeriodId)
+        {
+            expense.BudgetPeriodId = request.BudgetPeriodId;
+        }
         await repository.SaveChangesAsync(cancellationToken);
         return Map(expense);
+    }
+
+    private async Task ValidateExpenseBudgetAsync(
+        Guid householdId, Guid? budgetPeriodId, DateOnly date, CancellationToken cancellationToken)
+    {
+        if (budgetPeriodId is not Guid budgetId) return;
+
+        var budgets = await repository.GetActiveBudgetsForMonthAsync(householdId, FirstOfMonth(date), cancellationToken);
+        if (!budgets.Any(budget => budget.Id == budgetId))
+            throw new ValidationException("O orçamento selecionado não está ativo no mês da despesa ou não pertence ao agregado.");
     }
 
     public async Task<ExpenseResponse> ReplaceExpenseLinesAsync(
