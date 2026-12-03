@@ -341,12 +341,14 @@ public sealed class FinanceServiceTests
             new CreateBudgetPeriodRequest(
                 "Primeiro semestre",
                 new DateOnly(2027, 1, 20),
-                new DateOnly(2027, 6, 30),
+                new DateOnly(2027, 6, 8),
                 1500m,
                 [new BudgetAllocationRequest(category.Id, 600m)]),
             CancellationToken.None);
 
         var incomes = await db.Incomes.OrderBy(x => x.Date).ToListAsync();
+        Assert.Equal(new DateOnly(2027, 1, 1), result.StartMonth);
+        Assert.Equal(new DateOnly(2027, 6, 30), result.EndMonth);
         Assert.Equal(6, result.GeneratedIncomeCount);
         Assert.Equal(6, incomes.Count);
         Assert.All(incomes, income =>
@@ -872,6 +874,39 @@ public sealed class FinanceServiceTests
         Assert.Equal("Bebida de aveia", updated.Name);
         Assert.Equal(category.Id, updated.CategoryId);
         Assert.Equal(subcategory.Id, updated.SubcategoryId);
+    }
+
+    [Fact]
+    public async Task CatalogReads_ReuseSnapshotsAndInvalidateRelatedCatalogsAfterWrites()
+    {
+        await using var db = CreateDbContext();
+        var (household, category) = await SeedAsync(db);
+        using var cache = new HouseholdCatalogCache();
+        var repository = new FinanceRepository(db);
+        var writer = new FinanceService(repository, catalogCache: cache);
+        var reader = new FinanceService(repository, catalogCache: cache);
+        var subcategory = await writer.CreateSubcategoryAsync(household.Id, category.Id, 1, new("Supermercado"), default);
+        var product = await writer.CreateProductTypeAsync(household.Id, 1, new(category.Id, subcategory.Id, "Leite"), default);
+
+        var categories = await writer.GetCategoriesAsync(household.Id, 1, default);
+        var activeProducts = await writer.GetProductTypesAsync(household.Id, 1, false, default);
+        Assert.Same(categories, await reader.GetCategoriesAsync(household.Id, 1, default));
+        Assert.Same(activeProducts, await reader.GetProductTypesAsync(household.Id, 1, false, default));
+
+        await writer.UpdateSubcategoryAsync(household.Id, category.Id, subcategory.Id, 1, new("Mercearia"), default);
+        var updated = await reader.GetCategoriesAsync(household.Id, 1, default);
+        Assert.Equal("Mercearia", Assert.Single(Assert.Single(updated).Subcategories).Name);
+        Assert.Equal("Mercearia", Assert.Single(await reader.GetProductTypesAsync(household.Id, 1, false, default)).SubcategoryName);
+
+        await writer.UpdateProductTypeAsync(household.Id, product.Id, 1, new(category.Id, subcategory.Id, "Leite", false), default);
+        Assert.Empty(await reader.GetProductTypesAsync(household.Id, 1, false, default));
+        Assert.False(Assert.Single(await reader.GetProductTypesAsync(household.Id, 1, true, default)).IsActive);
+
+        var membership = await db.HouseholdMembers.SingleAsync();
+        db.HouseholdMembers.Remove(membership);
+        await db.SaveChangesAsync();
+        await Assert.ThrowsAsync<ForbiddenException>(() => reader.GetCategoriesAsync(household.Id, 1, default));
+        await Assert.ThrowsAsync<ForbiddenException>(() => reader.GetProductTypesAsync(household.Id, 1, true, default));
     }
 
     [Fact]

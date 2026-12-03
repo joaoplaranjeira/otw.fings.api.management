@@ -100,6 +100,7 @@ builder.Services.AddScoped<ISavingsLoanRepository, SavingsLoanRepository>();
 builder.Services.AddScoped<IShoppingListRepository, ShoppingListRepository>();
 builder.Services.AddScoped<IHouseholdInvitationRepository, HouseholdInvitationRepository>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddSingleton<HouseholdCatalogCache>();
 builder.Services.AddScoped<IFinanceService, FinanceService>();
 builder.Services.AddScoped<ISavingsLoanService, SavingsLoanService>();
 builder.Services.AddScoped<IInsightsService, InsightsService>();

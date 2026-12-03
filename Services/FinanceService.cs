@@ -8,7 +8,8 @@ public sealed class FinanceService(
     IFinanceRepository repository,
     IRecurringExpenseMaterializer? materializer = null,
     TimeProvider? timeProvider = null,
-    IShoppingListExpenseMatcher? shoppingListExpenseMatcher = null) : IFinanceService
+    IShoppingListExpenseMatcher? shoppingListExpenseMatcher = null,
+    HouseholdCatalogCache? catalogCache = null) : IFinanceService
 {
     private readonly IRecurringExpenseMaterializer recurringExpenseMaterializer =
         materializer ?? new RecurringExpenseMaterializer(repository);
@@ -256,7 +257,12 @@ public sealed class FinanceService(
         CancellationToken cancellationToken)
     {
         await EnsureMemberAsync(householdId, userId, false, cancellationToken);
-        return (await repository.GetCategoriesAsync(householdId, cancellationToken)).Select(Map).ToArray();
+        async Task<CategoryResponse[]> LoadAsync(CancellationToken token) =>
+            (await repository.GetCategoriesAsync(householdId, token)).Select(Map).ToArray();
+
+        return catalogCache is null
+            ? await LoadAsync(cancellationToken)
+            : await catalogCache.GetAsync(householdId, false, LoadAsync, cancellationToken);
     }
 
     public async Task<CategoryResponse> CreateCategoryAsync(
@@ -279,6 +285,7 @@ public sealed class FinanceService(
             Name = StandardCategoryCatalog.NotApplicableName
         });
         await repository.AddCategoryAsync(category, cancellationToken);
+        catalogCache?.Invalidate(householdId);
         return Map(category);
     }
 
@@ -296,6 +303,7 @@ public sealed class FinanceService(
         category.Color = EmptyToNull(request.Color);
         category.Icon = EmptyToNull(request.Icon);
         await repository.SaveChangesAsync(cancellationToken);
+        catalogCache?.Invalidate(householdId);
         return Map(category);
     }
 
@@ -311,6 +319,7 @@ public sealed class FinanceService(
             ?? throw new NotFoundException("Categoria não encontrada.");
         var subcategory = new Subcategory { CategoryId = categoryId, Name = request.Name.Trim() };
         await repository.AddSubcategoryAsync(subcategory, cancellationToken);
+        catalogCache?.Invalidate(householdId);
         return new(subcategory.Id, subcategory.Name, subcategory.IsActive);
     }
 
@@ -329,6 +338,7 @@ public sealed class FinanceService(
             ?? throw new NotFoundException("Subcategoria não encontrada.");
         subcategory.Name = request.Name.Trim();
         await repository.SaveChangesAsync(cancellationToken);
+        catalogCache?.Invalidate(householdId);
         return new(subcategory.Id, subcategory.Name, subcategory.IsActive);
     }
 
@@ -339,8 +349,12 @@ public sealed class FinanceService(
         CancellationToken cancellationToken)
     {
         await EnsureMemberAsync(householdId, userId, false, cancellationToken);
-        return (await repository.GetProductTypesAsync(householdId, includeInactive, cancellationToken))
-            .Select(Map).ToArray();
+        async Task<ProductTypeResponse[]> LoadAsync(CancellationToken token) =>
+            (await repository.GetProductTypesAsync(householdId, includeInactive, token)).Select(Map).ToArray();
+
+        return catalogCache is null
+            ? await LoadAsync(cancellationToken)
+            : await catalogCache.GetAsync(householdId, includeInactive, LoadAsync, cancellationToken);
     }
 
     public async Task<ProductTypeResponse> CreateProductTypeAsync(
@@ -366,6 +380,7 @@ public sealed class FinanceService(
             Subcategory = subcategory
         };
         await repository.AddProductTypeAsync(productType, cancellationToken);
+        catalogCache?.Invalidate(householdId);
         return Map(productType);
     }
 
@@ -393,6 +408,7 @@ public sealed class FinanceService(
         productType.Category = category;
         productType.Subcategory = subcategory;
         await repository.SaveChangesAsync(cancellationToken);
+        catalogCache?.Invalidate(householdId);
         return Map(productType);
     }
 
@@ -404,7 +420,7 @@ public sealed class FinanceService(
     {
         await EnsureMemberAsync(householdId, userId, true, cancellationToken);
         var startMonth = FirstOfMonth(request.StartMonth);
-        var endMonth = FirstOfMonth(request.EndMonth);
+        var endMonth = LastOfMonth(request.EndMonth);
         if (startMonth > endMonth)
         {
             throw new ValidationException("O mês inicial não pode ser posterior ao mês final.");
@@ -1011,8 +1027,8 @@ public sealed class FinanceService(
         category.Color,
         category.Icon,
         category.IsActive,
-        category.Subcategories.Where(x => x.IsActive).OrderBy(x => x.Name)
-            .Select(x => new SubcategoryResponse(x.Id, x.Name, x.IsActive)).ToArray());
+        Array.AsReadOnly(category.Subcategories.Where(x => x.IsActive).OrderBy(x => x.Name)
+            .Select(x => new SubcategoryResponse(x.Id, x.Name, x.IsActive)).ToArray()));
 
     private static ProductTypeResponse Map(ProductType productType) => new(
         productType.Id,
@@ -1170,6 +1186,7 @@ public sealed class FinanceService(
         isPrimary);
 
     private static DateOnly FirstOfMonth(DateOnly value) => new(value.Year, value.Month, 1);
+    private static DateOnly LastOfMonth(DateOnly value) => new(value.Year, value.Month, DateTime.DaysInMonth(value.Year, value.Month));
 
     private static IEnumerable<DateOnly> EnumerateMonths(DateOnly start, DateOnly end)
     {
